@@ -60,6 +60,7 @@ jobs:
           cd /c/f
           PATH="/c/depot_tools:$PATH" cmd //c "gclient.bat sync --no-history --shallow -D -j 8"
           df -h /c
+          /c/f/third_party/ninja/ninja.exe --version
 
       - name: Apply the patches
         run: |
@@ -84,9 +85,7 @@ jobs:
           export WINDOWSSDKDIR='C:\Program Files (x86)\Windows Kits\10'
           cd /c/f/engine/src
           python3 flutter/tools/gn --runtime-mode release --no-lto --no-goma --no-rbe
-          ninja=$(find /c/f/engine/src/flutter/third_party/ninja /c/f/engine/src/flutter/buildtools -iname 'ninja.exe' 2>/dev/null | head -1)
-          "${ninja:-$(command -v ninja.exe)}" --version
-          "${ninja:-$(command -v ninja.exe)}" -C out/host_release flutter/build/archives:windows_flutter
+          /c/f/third_party/ninja/ninja.exe -C out/host_release flutter/build/archives:windows_flutter
 
       - name: Check what the DLL needs
         run: python3 imports.py /c/f/engine/src/out/host_release/flutter_windows.dll /c/f/engine/src/flutter/third_party/yy_thunks/x64/YY_Thunks_for_Win7.obj
