@@ -1,0 +1,56 @@
+name: Windows 7
+
+on:
+  push:
+    branches: [windows7-machine]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: windows7
+  cancel-in-progress: true
+
+env:
+  ISO_URL: http://care.dlservice.microsoft.com/dl/download/evalx/win7/x64/EN/7600.16385.090713-1255_x64fre_enterprise_en-us_EVAL_Eval_Enterprise-GRMCENXEVAL_EN_DVD.iso
+  ISO_SIZE: 3121248256
+  SP1_URL: http://download.windowsupdate.com/msdownload/update/software/svpk/2011/02/windows6.1-kb976932-x64_74865ef2562006e51d7f9333b4a8d45b7a749dab.exe
+  # Windows Update names its files by their SHA-1.
+  SP1_SHA1: 74865ef2562006e51d7f9333b4a8d45b7a749dab
+
+jobs:
+  image:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 130
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+      - uses: actions/cache@v5
+        id: image
+        with:
+          path: win7.qcow2
+          key: win7-sp1-${{ hashFiles('autounattend.xml', 'first.cmd', 'agent.ps1') }}
+      - name: Install Windows 7 SP1
+        if: steps.image.outputs.cache-hit != 'true'
+        run: |
+          sudo rm -rf /usr/local/lib/android /usr/share/dotnet /opt/ghc /usr/local/.ghcup
+          echo 'KERNEL=="kvm", GROUP="kvm", MODE="0666", OPTIONS+="static_node=kvm"' | sudo tee /etc/udev/rules.d/99-kvm.rules
+          sudo udevadm control --reload-rules && sudo udevadm trigger --name-match=kvm
+          sudo apt-get update -qq && sudo apt-get install -y -qq qemu-system-x86 qemu-utils genisoimage > /dev/null
+          curl --fail --silent --show-error --retry 3 -o win7.iso "$ISO_URL" &
+          curl --fail --silent --show-error --retry 3 -o sp1.exe "$SP1_URL" &
+          wait
+          test "$(stat -c %s win7.iso)" = "$ISO_SIZE"
+          sha256sum win7.iso
+          echo "$SP1_SHA1  sp1.exe" | sha1sum --check
+          python3 vm.py win7.iso sp1.exe win7.qcow2
+          ls -l win7.qcow2
+      - uses: actions/upload-artifact@v7
+        if: always()
+        with:
+          name: shots
+          path: shots
+          if-no-files-found: ignore
+          retention-days: 5
