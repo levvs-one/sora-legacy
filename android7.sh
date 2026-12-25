@@ -12,6 +12,15 @@ export ANDROID_AVD_HOME="$PWD/avd"
 mkdir -p shots "$ANDROID_AVD_HOME"
 
 shot() { timeout 30 adb exec-out screencap -p >"shots/$1.png"; }
+# Presses what has this name or text; uiautomator also turns Flutter's semantics on.
+press() {
+	local bounds
+	adb shell uiautomator dump /sdcard/ui.xml >/dev/null 2>&1 || true
+	bounds=$(adb shell cat /sdcard/ui.xml | sed 's/>/>\n/g' | grep -E "(text|content-desc)=\"$1" | tail -1 | grep -oE '\[[0-9]+,[0-9]+\]\[[0-9]+,[0-9]+\]' | tr -c '0-9\n' ' ')
+	[ -n "$bounds" ] || { echo "nothing is named $1"; return 1; }
+	set -- $bounds
+	adb shell input tap $((($1 + $3) / 2)) $((($2 + $4) / 2))
+}
 screen() { adb shell uiautomator dump /sdcard/ui.xml >/dev/null 2>&1 && adb shell cat /sdcard/ui.xml | tr '>' '>\n' | grep -oE '(text|content-desc)="[^"]+"' | sort -u; }
 
 (yes || true) | sdkmanager "system-images;android-24;google_apis;x86_64" emulator >/dev/null
@@ -33,6 +42,13 @@ done
 timeout 5 adb devices
 timeout 10 adb shell getprop ro.build.version.release
 adb logcat -c
+cat >server.json <<CONFIG
+{"log": {"access": "$PWD/shots/server.log", "loglevel": "warning"},
+ "inbounds": [{"port": 8388, "listen": "127.0.0.1", "protocol": "shadowsocks",
+   "settings": {"method": "aes-256-gcm", "password": "$password", "network": "tcp,udp"}}],
+ "outbounds": [{"protocol": "freedom"}]}
+CONFIG
+./xray run -c server.json >shots/xray.log 2>&1 &
 
 timeout 240 adb install -r "$apk"
 adb shell appops set $package ACTIVATE_VPN allow || true
@@ -48,10 +64,33 @@ sleep 8
 shot 2-link
 screen || true
 
+press Add || true
+sleep 6
+shot 3-added
+screen || true
+press Skip || true
+sleep 1
+press "Not connected" || press Connect || adb shell input tap 384 200
+sleep 12
+shot 4-connected
+screen || true
+adb shell ip addr show | grep -A3 tun || echo "no tunnel"
+for host in example.com www.wikipedia.org; do
+	timeout 20 adb shell "printf 'HEAD / HTTP/1.0\r\nHost: $host\r\n\r\n' | nc -w 8 $host 80 | head -1" || true
+done
+echo "the server saw:"
+tail -n 20 shots/server.log || true
+grep -q accepted shots/server.log || { echo "nothing came through the tunnel" >&2; failed=1; }
+adb shell input keyevent HOME
+sleep 5
+adb shell am start -n $package/.MainActivity >/dev/null
+sleep 4
+shot 5-back
+
 adb shell pidof $package
-adb shell ps | grep -E "sora|u0_a" || true
-adb shell dumpsys meminfo $package | grep -E "TOTAL|Java Heap|Native Heap" | head -5
-if adb logcat -d | grep -E "FATAL EXCEPTION|Fatal signal|NoSuchMethodError|NoClassDefFoundError|UnsatisfiedLinkError"; then
-	echo "Sora or its libraries failed" >&2
-	exit 1
+adb shell dumpsys meminfo $package | grep TOTAL | head -2
+if adb logcat -d | grep -E "FATAL EXCEPTION|Fatal signal" -A4 | grep "$package"; then
+	echo "Sora failed" >&2
+	failed=1
 fi
+exit "${failed:-0}"

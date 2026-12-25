@@ -89,6 +89,9 @@ jobs:
           gh release download packages -R "$GITHUB_REPOSITORY" -p android7.enc
           openssl enc -d -aes-256-cbc -pbkdf2 -pass env:PACKAGE_KEY -in android7.enc -out app.apk
           rm android7.enc
+          curl --fail --location --silent --show-error --retry 3 -o xray.zip https://github.com/XTLS/Xray-core/releases/download/v26.11.9/Xray-linux-64.zip
+          echo "b651f7e1d9966ee2c1b1ee1bf8b52c72771824d3065dce96bbc8bcc19ed95f82  xray.zip" | sha256sum --check
+          unzip -q xray.zip xray
           bash android7.sh app.apk
       - uses: actions/upload-artifact@v7
         if: always()
