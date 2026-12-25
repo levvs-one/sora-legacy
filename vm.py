@@ -127,6 +127,19 @@ class Machine:
             self.qmp("input-send-event", events=[{"type": "btn", "data": {"down": down, "button": button}}])
             time.sleep(0.1)
 
+    def keys(self, *names):
+        self.qmp("send-key", keys=[{"type": "qcode", "data": name} for name in names])
+        time.sleep(0.15)
+
+    def start_agent(self):
+        """Through the Run window, for a Windows that did not start it itself."""
+        self.keys("meta_l", "r")
+        time.sleep(2)
+        named = {" ": ("spc",), "-": ("minus",), ".": ("dot",), "\\": ("backslash",), ":": ("shift", "semicolon")}
+        for letter in "powershell -windowstyle hidden -executionpolicy bypass -file c:\\agent\\agent.ps1":
+            self.keys(*named.get(letter, (letter,)))
+        self.keys("ret")
+
     def stop(self):
         self.commands.put("shutdown /s /t 0 /f")
         try:
@@ -157,19 +170,25 @@ def install(iso, service_pack, disk):
     print(machine.run("(Get-WmiObject Win32_OperatingSystem).Version"), flush=True)
     machine.fetch("sp1.exe", "C:\\agent\\sp1.exe")
     machine.commands.put("Start-Process C:\\agent\\sp1.exe -ArgumentList '/quiet','/forcerestart' -Wait")
-    version = ""
-    end = time.time() + 45 * 60
+    version, silent = "", 0
+    started = time.time()
     while "7601" not in version:
-        if time.time() > end:
+        minute = int((time.time() - started) / 60)
+        if minute > 110:
             machine.shot("sp1-stuck")
             raise SystemExit("the service pack did not install")
         time.sleep(30)
-        machine.shot("sp1-last")
+        silent = 0 if machine.seen.is_set() else silent + 1
+        machine.seen.clear()
+        if silent % 10 == 0:
+            machine.shot(f"sp1-{minute:03}")
+            print(f"{minute} min: {'silent' if silent else 'answers'}, Windows {version.strip()}", flush=True)
         # The service pack reports success in a window, and Windows starts
         # nothing else until somebody closes it. It has no focus, so no key does.
-        if not machine.seen.is_set():
+        if silent:
             machine.click(797, 591)
-        machine.seen.clear()
+        if silent and silent % 10 == 0:
+            machine.start_agent()
         if machine.commands.empty():
             machine.commands.put("(Get-WmiObject Win32_OperatingSystem).Version")
         while not machine.results.empty():

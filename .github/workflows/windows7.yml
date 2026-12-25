@@ -23,7 +23,7 @@ env:
 jobs:
   image:
     runs-on: ubuntu-24.04
-    timeout-minutes: 130
+    timeout-minutes: 180
     steps:
       - uses: actions/checkout@v7
         with:
