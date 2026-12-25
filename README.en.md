@@ -1,11 +1,11 @@
 <div align="center">
 
 <picture>
-  <source media="(prefers-color-scheme: dark)" srcset="docs/images/mark-dark.svg">
-  <img src="docs/images/mark-light.svg" width="72" alt="">
+  <source media="(prefers-color-scheme: dark)" srcset="docs/images/legacy-dark.svg">
+  <img src="docs/images/legacy-light.svg" width="112" alt="Sora Legacy">
 </picture>
 
-# Sora Legacy
+# Sora
 
 Sora for old systems: Windows 7, 8 and 8.1, Android 7.<br>The same look, engines and protection as regular Sora.
 
