@@ -16,7 +16,7 @@ shot() { timeout 30 adb exec-out screencap -p >"shots/$1.png"; }
 press() {
 	local bounds
 	adb shell uiautomator dump /sdcard/ui.xml >/dev/null 2>&1 || true
-	bounds=$(adb shell cat /sdcard/ui.xml | sed 's/>/>\n/g' | grep -E "(text|content-desc)=\"$1" | tail -1 | grep -oE '\[[0-9]+,[0-9]+\]\[[0-9]+,[0-9]+\]' | tr -c '0-9\n' ' ')
+	bounds=$(adb shell cat /sdcard/ui.xml | sed 's/>/>\n/g' | grep -E "(text|content-desc)=\"$1\"" | tail -1 | grep -oE '\[[0-9]+,[0-9]+\]\[[0-9]+,[0-9]+\]' | tr -c '0-9\n' ' ')
 	[ -n "$bounds" ] || { echo "nothing is named $1"; return 1; }
 	set -- $bounds
 	adb shell input tap $((($1 + $3) / 2)) $((($2 + $4) / 2))
@@ -57,6 +57,9 @@ sleep 15
 shot 1-start
 screen || true
 
+press Skip || true
+sleep 1
+
 # A server of our own on the host, which the emulator sees as 10.0.2.2.
 link="ss://$(printf 'aes-256-gcm:%s' "$password" | base64 -w0)@10.0.2.2:8388#Android7"
 timeout 60 adb shell am start -W -a android.intent.action.VIEW -d "'$link'" $package || true
@@ -68,10 +71,10 @@ press Add || true
 sleep 6
 shot 3-added
 screen || true
-press Skip || true
-sleep 1
-press "Not connected" || press Connect || adb shell input tap 384 200
-sleep 12
+press "Not connected" || true
+sleep 4
+shot 3-connecting
+sleep 9
 shot 4-connected
 screen || true
 adb shell ip addr show | grep -A3 tun || echo "no tunnel"
