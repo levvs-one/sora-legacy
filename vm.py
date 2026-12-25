@@ -166,9 +166,9 @@ def install(iso, service_pack, disk):
         time.sleep(30)
         machine.shot("sp1-last")
         # The service pack reports success in a window, and Windows starts
-        # nothing else until somebody closes it.
+        # nothing else until somebody closes it. It has no focus, so no key does.
         if not machine.seen.is_set():
-            machine.qmp("send-key", keys=[{"type": "qcode", "data": "ret"}])
+            machine.click(797, 591)
         machine.seen.clear()
         if machine.commands.empty():
             machine.commands.put("(Get-WmiObject Win32_OperatingSystem).Version")
