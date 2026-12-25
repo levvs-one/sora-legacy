@@ -13,8 +13,9 @@ import time
 
 # A processor of 2008, without AVX.
 CPU = "Nehalem"
-# Setup shows progress more often than this.
+# Setup shows progress more often than this; a caret blinking is not progress.
 STILL_MINUTES = 12
+BLINK = 40
 
 
 class Machine:
@@ -94,7 +95,7 @@ class Machine:
                 raise SystemExit(f"{name}: the machine stopped")
             self.shot("current")
             picture = (self.shots / "current.png").read_bytes()
-            if picture != last:
+            if abs(len(picture) - len(last)) > BLINK:
                 last, changed = picture, time.time()
                 # Every fourth new picture, to follow the installation afterwards.
                 if frame % 4 == 0:
