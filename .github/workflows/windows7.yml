@@ -3,6 +3,7 @@ name: Windows 7
 on:
   push:
     branches: [windows7-machine]
+    paths: [autounattend.xml, first.cmd, agent.ps1, vm.py]
   workflow_dispatch:
 
 permissions:

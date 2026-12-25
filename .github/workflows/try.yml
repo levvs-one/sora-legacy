@@ -1,0 +1,72 @@
+name: Try an app
+
+# Uses an app that is not released yet on old systems. Its packages are encrypted
+# assets of the "packages" prerelease; the key is a secret of this repository.
+# A commit message with [windows7] or [android7] starts the trial.
+on:
+  push:
+    branches: [windows7-machine]
+
+permissions:
+  contents: read
+
+jobs:
+  windows7:
+    if: contains(github.event.head_commit.message, '[windows7]')
+    runs-on: ubuntu-24.04
+    timeout-minutes: 50
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+      - uses: actions/cache/restore@v5
+        with:
+          path: win7.qcow2
+          key: win7-sp1-${{ hashFiles('autounattend.xml', 'first.cmd', 'agent.ps1') }}
+          fail-on-cache-miss: true
+      - name: Use it on Windows 7
+        env:
+          GH_TOKEN: ${{ github.token }}
+          PACKAGE_KEY: ${{ secrets.PACKAGE_KEY }}
+        run: |
+          echo 'KERNEL=="kvm", GROUP="kvm", MODE="0666", OPTIONS+="static_node=kvm"' | sudo tee /etc/udev/rules.d/99-kvm.rules
+          sudo udevadm control --reload-rules && sudo udevadm trigger --name-match=kvm
+          sudo apt-get update -qq && sudo apt-get install -y -qq qemu-system-x86 qemu-utils > /dev/null
+          gh release download packages -R "$GITHUB_REPOSITORY" -p windows7.enc -p server.enc
+          for name in windows7:setup.exe server:xray; do
+            openssl enc -d -aes-256-cbc -pbkdf2 -pass env:PACKAGE_KEY -in "${name%:*}.enc" -out "${name#*:}"
+          done
+          chmod +x xray
+          python3 try.py win7.qcow2 setup.exe ./xray
+      - uses: actions/upload-artifact@v7
+        if: always()
+        with:
+          name: shots
+          path: shots
+          retention-days: 5
+
+  android7:
+    if: contains(github.event.head_commit.message, '[android7]')
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+      - name: Start it on Android 7
+        env:
+          GH_TOKEN: ${{ github.token }}
+          PACKAGE_KEY: ${{ secrets.PACKAGE_KEY }}
+        run: |
+          echo 'KERNEL=="kvm", GROUP="kvm", MODE="0666", OPTIONS+="static_node=kvm"' | sudo tee /etc/udev/rules.d/99-kvm.rules
+          sudo udevadm control --reload-rules && sudo udevadm trigger --name-match=kvm
+          gh release download packages -R "$GITHUB_REPOSITORY" -p android7.enc
+          openssl enc -d -aes-256-cbc -pbkdf2 -pass env:PACKAGE_KEY -in android7.enc -out app.apk
+          rm android7.enc
+          bash android7.sh app.apk
+      - uses: actions/upload-artifact@v7
+        if: always()
+        with:
+          name: shots
+          path: shots
+          retention-days: 5
