@@ -158,13 +158,18 @@ def install(iso, service_pack, disk):
     machine.fetch("sp1.exe", "C:\\agent\\sp1.exe")
     machine.commands.put("Start-Process C:\\agent\\sp1.exe -ArgumentList '/quiet','/forcerestart' -Wait")
     version = ""
-    end = time.time() + 60 * 60
+    end = time.time() + 45 * 60
     while "7601" not in version:
         if time.time() > end:
             machine.shot("sp1-stuck")
             raise SystemExit("the service pack did not install")
         time.sleep(30)
         machine.shot("sp1-last")
+        # The service pack reports success in a window, and Windows starts
+        # nothing else until somebody closes it.
+        if not machine.seen.is_set():
+            machine.qmp("send-key", keys=[{"type": "qcode", "data": "ret"}])
+        machine.seen.clear()
         if machine.commands.empty():
             machine.commands.put("(Get-WmiObject Win32_OperatingSystem).Version")
         while not machine.results.empty():
