@@ -1,0 +1,21 @@
+diff --git a/src/utils/win/SkDWrite.cpp b/src/utils/win/SkDWrite.cpp
+index 5637bf4..9700a94 100644
+--- a/src/utils/win/SkDWrite.cpp
++++ b/src/utils/win/SkDWrite.cpp
+@@ -41,6 +41,16 @@ static void create_dwrite_factory(IDWriteFactory** factory) {
+                 "DWriteCreateFactory"));
+     }
+ 
++    if (!dWriteCreateFactoryProc) {
++        // Windows 7 without KB2533623 does not know the search flags.
++        wchar_t path[MAX_PATH];
++        const UINT length = GetSystemDirectoryW(path, MAX_PATH);
++        if (length > 0 && length < MAX_PATH && 0 == wcscat_s(path, L"\\dwrite.dll")) {
++            dWriteCreateFactoryProc = reinterpret_cast<DWriteCreateFactoryProc>(
++                    GetProcAddress(LoadLibraryW(path), "DWriteCreateFactory"));
++        }
++    }
++
+     if (!dWriteCreateFactoryProc) {
+         HRESULT hr = HRESULT_FROM_WIN32(GetLastError());
+         if (!IS_ERROR(hr)) {

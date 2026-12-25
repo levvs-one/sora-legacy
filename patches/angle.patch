@@ -1,0 +1,48 @@
+diff --git a/BUILD.gn b/BUILD.gn
+index 595e09a..b3f10f7 100644
+--- a/BUILD.gn
++++ b/BUILD.gn
+@@ -299,7 +299,7 @@ config("internal_config") {
+     defines += [ "ANGLE_OUTSIDE_WEBKIT" ]
+   }
+ 
+-  if (is_win && build_with_chromium) {
++  if (is_win) {
+     defines += [ "ANGLE_WINDOWS_NO_FUTEX=1" ]
+   }
+ 
+diff --git a/src/common/system_utils_win32.cpp b/src/common/system_utils_win32.cpp
+index f7423cd..f55853c 100644
+--- a/src/common/system_utils_win32.cpp
++++ b/src/common/system_utils_win32.cpp
+@@ -88,6 +88,17 @@ void *OpenSystemLibraryWithExtensionAndGetError(const char *libraryName,
+         {
+             libraryModule =
+                 LoadLibraryExW(Widen(libraryName).c_str(), nullptr, LOAD_LIBRARY_SEARCH_SYSTEM32);
++            if (libraryModule == nullptr && GetLastError() == ERROR_INVALID_PARAMETER)
++            {
++                // Windows 7 without KB2533623 does not know the flag.
++                wchar_t systemDir[MAX_PATH];
++                UINT length = GetSystemDirectoryW(systemDir, MAX_PATH);
++                if (length > 0 && length < MAX_PATH)
++                {
++                    libraryModule = LoadLibraryW(
++                        (std::wstring(systemDir, length) + L"\\" + Widen(libraryName)).c_str());
++                }
++            }
+             if (libraryModule == nullptr && errorOut)
+             {
+                 *errorOut =
+diff --git a/src/libANGLE/renderer/d3d/d3d11/Renderer11.cpp b/src/libANGLE/renderer/d3d/d3d11/Renderer11.cpp
+index 1569c08..b83b663 100644
+--- a/src/libANGLE/renderer/d3d/d3d11/Renderer11.cpp
++++ b/src/libANGLE/renderer/d3d/d3d11/Renderer11.cpp
+@@ -83,7 +83,7 @@
+ // Enable ANGLE_SKIP_DXGI_1_2_CHECK if there is not a possibility of using cross-process
+ // HWNDs or the Windows 7 Platform Update (KB2670838) is expected to be installed.
+ #ifndef ANGLE_SKIP_DXGI_1_2_CHECK
+-#    define ANGLE_SKIP_DXGI_1_2_CHECK 0
++#    define ANGLE_SKIP_DXGI_1_2_CHECK 1
+ #endif
+ 
+ namespace rx

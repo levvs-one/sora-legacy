@@ -1,0 +1,98 @@
+name: Flutter engine for Windows 7
+
+on:
+  push:
+    branches: [flutter-engine]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: engine
+  cancel-in-progress: true
+
+env:
+  FLUTTER_VERSION: 3.47.6
+  FLUTTER_COMMIT: 5fc346839b5d0eef006ed8404392afb4dfae428d
+  THUNKS_VERSION: v1.2.3
+  THUNKS_SHA256: 4dc68ec8784e0afed7284e4393aec672873608161c3a5ae52faf618875d95b81
+  DEPOT_TOOLS_WIN_TOOLCHAIN: 0
+  DEPOT_TOOLS_UPDATE: 0
+
+jobs:
+  windows-x64:
+    runs-on: windows-2022
+    timeout-minutes: 355
+    defaults:
+      run:
+        shell: bash
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+
+      - name: Look at the machine
+        run: |
+          df -h
+          nproc
+          ls "/c/Program Files (x86)/Windows Kits/10/Lib" "/c/Program Files (x86)/Windows Kits/10/Debuggers/x64/dbghelp.dll"
+          ls "/c/Program Files/Microsoft Visual Studio/2022/Enterprise/VC/Tools/MSVC"
+
+      - name: Fetch the sources
+        run: |
+          git config --global core.autocrlf false
+          git config --global core.longpaths true
+          git clone --quiet --depth 1 https://chromium.googlesource.com/chromium/tools/depot_tools.git /c/depot_tools
+          git clone --quiet --depth 1 --branch "$FLUTTER_VERSION" https://github.com/flutter/flutter.git /c/f
+          test "$(git -C /c/f rev-parse HEAD)" = "$FLUTTER_COMMIT"
+          cat > /c/f/.gclient <<'EOF'
+          solutions = [{
+              "name": ".",
+              "url": "https://github.com/flutter/flutter.git",
+              "deps_file": "DEPS",
+              "managed": False,
+              "custom_deps": {},
+              "custom_vars": {"download_android_deps": False, "download_jdk": False},
+          }]
+          EOF
+          cmd //c "C:\\depot_tools\\bootstrap\\win_tools.bat" || true
+          cd /c/f
+          PATH="/c/depot_tools:$PATH" cmd //c "gclient.bat sync --no-history --shallow -D -j 8"
+          df -h /c
+
+      - name: Apply the patches
+        run: |
+          src=/c/f/engine/src
+          git -C /c/f apply --verbose "$GITHUB_WORKSPACE/patches/flutter.patch"
+          git -C $src/flutter/third_party/angle apply --verbose "$GITHUB_WORKSPACE/patches/angle.patch"
+          git -C $src/flutter/third_party/skia apply --verbose "$GITHUB_WORKSPACE/patches/skia.patch"
+          git -C $src/flutter/third_party/boringssl/src apply --verbose "$GITHUB_WORKSPACE/patches/boringssl.patch"
+          curl -fsSL -o thunks.zip "https://github.com/Chuyu-Team/YY-Thunks/releases/download/$THUNKS_VERSION/YY-Thunks-Objs.zip"
+          echo "$THUNKS_SHA256  thunks.zip" | sha256sum --check
+          mkdir -p $src/flutter/third_party/yy_thunks
+          7z x -y -othunks thunks.zip > /dev/null
+          object=$(find thunks -ipath '*x64*' -iname 'YY_Thunks_for_Win7.obj' | head -1)
+          test -n "$object"
+          mkdir -p $src/flutter/third_party/yy_thunks/x64
+          cp "$object" $src/flutter/third_party/yy_thunks/x64/YY_Thunks_for_Win7.obj
+
+      - name: Build
+        run: |
+          export PATH="/c/depot_tools:$PATH"
+          export GYP_MSVS_OVERRIDE_PATH='C:\Program Files\Microsoft Visual Studio\2022\Enterprise' GYP_MSVS_VERSION=2022
+          export WINDOWSSDKDIR='C:\Program Files (x86)\Windows Kits\10'
+          cd /c/f/engine/src
+          python3 flutter/tools/gn --runtime-mode release --no-lto --no-goma --no-rbe
+          flutter/third_party/ninja/ninja -C out/host_release flutter/build/archives:windows_flutter
+
+      - name: Check what the DLL needs
+        run: python3 imports.py /c/f/engine/src/out/host_release/flutter_windows.dll /c/f/engine/src/flutter/third_party/yy_thunks/x64/YY_Thunks_for_Win7.obj
+
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: flutter-engine-windows7-x64
+          path: C:\f\engine\src\out\host_release\zip_archives\windows-x64-release\windows-x64-flutter.zip
+          if-no-files-found: warn
+          retention-days: 90

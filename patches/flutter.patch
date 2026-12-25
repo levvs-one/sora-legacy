@@ -1,0 +1,111 @@
+diff --git a/engine/src/build/config/win/BUILD.gn b/engine/src/build/config/win/BUILD.gn
+index 5e1ad7a..d901da7 100644
+--- a/engine/src/build/config/win/BUILD.gn
++++ b/engine/src/build/config/win/BUILD.gn
+@@ -113,7 +113,7 @@ config("common_linker_setup") {
+ 
+ # This is appended to the subsystem to specify a minimum version.
+ # The number after the comma is the minimum required OS version.
+-subsystem_version_suffix = ",10.0"
++subsystem_version_suffix = ",6.1"
+ 
+ config("console") {
+   ldflags = [ "/SUBSYSTEM:CONSOLE$subsystem_version_suffix" ]
+diff --git a/engine/src/flutter/shell/platform/windows/BUILD.gn b/engine/src/flutter/shell/platform/windows/BUILD.gn
+index a6af78f..e026609 100644
+--- a/engine/src/flutter/shell/platform/windows/BUILD.gn
++++ b/engine/src/flutter/shell/platform/windows/BUILD.gn
+@@ -207,6 +207,10 @@ copy("publish_headers_windows") {
+ shared_library("flutter_windows") {
+   deps = [ ":flutter_windows_source" ]
+ 
++  # Stands in for the functions Windows 7 lacks, and calls the real ones where
++  # they exist.
++  libs = [ "//flutter/third_party/yy_thunks/x64/YY_Thunks_for_Win7.obj" ]
++
+   public_configs = [ "//flutter:config" ]
+ }
+ 
+diff --git a/engine/src/flutter/shell/platform/windows/compositor_software.cc b/engine/src/flutter/shell/platform/windows/compositor_software.cc
+index 13f712e..9686593 100644
+--- a/engine/src/flutter/shell/platform/windows/compositor_software.cc
++++ b/engine/src/flutter/shell/platform/windows/compositor_software.cc
+@@ -55,7 +55,7 @@ void BlendLayer(std::vector<uint32_t>& allocation,
+   for (int y_src = y_src_min; y_src < y_src_max; y_src++) {
+     int y_dst = y_src + offset.y - y_min;
+     for (int x_src = x_src_min; x_src < x_src_max; x_src++) {
+-      int x_dst = x_src + offset.x + x_min;
++      int x_dst = x_src + offset.x - x_min;
+       size_t i_src = y_src * size.width + x_src;
+       size_t i_dst = y_dst * width + x_dst;
+       uint32_t src = src_data[i_src];
+diff --git a/engine/src/flutter/shell/platform/windows/dpi_utils.cc b/engine/src/flutter/shell/platform/windows/dpi_utils.cc
+index f4e6b93..1a4be09 100644
+--- a/engine/src/flutter/shell/platform/windows/dpi_utils.cc
++++ b/engine/src/flutter/shell/platform/windows/dpi_utils.cc
+@@ -21,7 +21,7 @@ template <typename T>
+ /// Returns a bool indicating whether the function was found.
+ bool AssignProcAddress(HMODULE comBaseModule, const char* name, T*& outProc) {
+   outProc = reinterpret_cast<T*>(GetProcAddress(comBaseModule, name));
+-  return *outProc != nullptr;
++  return outProc != nullptr;
+ }
+ 
+ /// A helper class for abstracting various Windows DPI related functions across
+diff --git a/engine/src/flutter/shell/platform/windows/flutter_windows_engine.cc b/engine/src/flutter/shell/platform/windows/flutter_windows_engine.cc
+index d9f797c..b333825 100644
+--- a/engine/src/flutter/shell/platform/windows/flutter_windows_engine.cc
++++ b/engine/src/flutter/shell/platform/windows/flutter_windows_engine.cc
+@@ -39,6 +39,17 @@ namespace flutter {
+ 
+ namespace {
+ 
++// The version helpers report Windows 8 to programs without a matching manifest,
++// so ask the kernel.
++bool IsWindows10OrLater() {
++  using RtlGetVersion_ = LONG(WINAPI*)(OSVERSIONINFOW*);
++  auto get_version = reinterpret_cast<RtlGetVersion_>(
++      ::GetProcAddress(::GetModuleHandleW(L"ntdll.dll"), "RtlGetVersion"));
++  OSVERSIONINFOW version = {sizeof(version)};
++  return get_version && get_version(&version) == 0 &&
++         version.dwMajorVersion >= 10;
++}
++
+ // Lifted from vsync_waiter_fallback.cc
+ static std::chrono::nanoseconds SnapToNextTick(
+     std::chrono::nanoseconds value,
+@@ -208,10 +219,15 @@ FlutterWindowsEngine::FlutterWindowsEngine(
+       enable_impeller = false;
+     }
+   }
+-  enable_impeller_ = enable_impeller;
++  // Impeller is not tested below Windows 10; Skia is.
++  enable_impeller_ = enable_impeller && IsWindows10OrLater();
+ 
+   egl_manager_ = egl::Manager::Create(
+       static_cast<egl::GpuPreference>(project_->gpu_preference()));
++  if (!egl_manager_) {
++    // Only Skia can draw without a graphics driver.
++    enable_impeller_ = false;
++  }
+   window_proc_delegate_manager_ = std::make_unique<WindowProcDelegateManager>();
+ 
+   display_manager_ = std::make_shared<DisplayManagerWin32>(this);
+@@ -318,11 +334,14 @@ bool FlutterWindowsEngine::Run(std::string_view entrypoint) {
+       // engine.
+       switches.push_back("--enable-impeller");
+     }
+-  } else if (project_->impeller_switch() == FlutterImpellerSwitch::Disabled) {
++  } else {
++    std::erase_if(switches, [](const std::string& value) {
++      return value == "--enable-impeller" || value == "--enable-impeller=true";
++    });
+     if (std::find(switches.begin(), switches.end(),
+                   "--enable-impeller=false") == switches.end()) {
+-      // Impeller was disabled programmatically, so forward the switch to the
+-      // engine.
++      // Impeller was disabled here or programmatically, so forward the switch
++      // to the engine.
+       switches.push_back("--enable-impeller=false");
+     }
+   }
