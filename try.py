@@ -17,49 +17,19 @@ import time
 from vm import Machine
 
 SETUP_FLAGS = "/VERYSILENT /SUPPRESSMSGBOXES /NORESTART /LANG=en"
-TASKS = "desktopicon,startmenuicon,autostart,happlinks"
+TASKS = "desktopicon,startmenuicon,autostart,happlinks,driverupdates"
 APP = r"C:\Program Files\Sora"
 # The user of the test server below, which lives as long as this run.
 UUID = "5b0b9d5e-3c0f-4c59-9d0a-6d1b8f1f7a07"
 LINK = f"vless://{UUID}@10.0.2.2:8443?encryption=none&type=tcp#Windows7"
 
-# Flutter tells UI Automation what is on the screen; prints the middle of the last match.
-FIND = r"""
-Add-Type -AssemblyName UIAutomationClient, UIAutomationTypes, System.Windows.Forms
-$type = [Windows.Automation.AutomationElement]
-$app = Get-Process sora | Where-Object { $_.MainWindowHandle -ne 0 } | Select-Object -First 1
-if (-not $app) { 'Sora has no window'; exit }
-$window = $type::FromHandle($app.MainWindowHandle)
-$screen = [Windows.Forms.Screen]::PrimaryScreen.Bounds
-foreach ($try in 1..6) {
-    $all = @($window.FindAll([Windows.Automation.TreeScope]::Descendants, [Windows.Automation.Condition]::TrueCondition))
-    if ($all.Count -gt 12) { break }
-    Start-Sleep -Milliseconds 700
-}
-"""
-PRESS = FIND + r"""
-$found = $all | Where-Object { $_.Current.Name -eq 'NAME' -and -not $_.Current.BoundingRectangle.IsEmpty } | Select-Object -Last 1
-if ($found) { $box = $found.Current.BoundingRectangle
-    '{0} {1}' -f [int](($box.X + $box.Width / 2) * 1024 / $screen.Width), [int](($box.Y + $box.Height / 2) * 768 / $screen.Height) }
-"""
-NAMES = FIND + "$all | ForEach-Object { $_.Current.Name } | Where-Object { $_ } | Select-Object -Unique"
-SCREEN = r"""
-Add-Type @'
-using System; using System.Runtime.InteropServices;
-public static class Screen7 {
-    [StructLayout(LayoutKind.Sequential, CharSet = CharSet.Ansi)] public struct Mode {
-        [MarshalAs(UnmanagedType.ByValTStr, SizeConst = 32)] public string name; public short a, b, size, extra; public int fields;
-        public int x, y, orientation, output; public short c, d, e, f, g; [MarshalAs(UnmanagedType.ByValTStr, SizeConst = 32)] public string form;
-        public short pixels; public int bits, width, height, flags, rate, h, i, j, k, l, m, n, o; }
-    [DllImport("user32.dll", CharSet = CharSet.Ansi)] static extern int ChangeDisplaySettingsA(ref Mode mode, int flags);
-    [DllImport("user32.dll", CharSet = CharSet.Ansi)] static extern bool EnumDisplaySettingsA(string device, int index, ref Mode mode);
-    public static int Set(int width, int height) { Mode mode = new Mode(); mode.size = (short)Marshal.SizeOf(typeof(Mode));
-        EnumDisplaySettingsA(null, -1, ref mode);
-        mode.width = width; mode.height = height; mode.fields = 0x180000; return ChangeDisplaySettingsA(ref mode, 0); }
-}
-'@
-[Screen7]::Set(1024, 768)
-"""
+# Places in the 800x600 screen of the machine: UI Automation of Windows 7 sees
+# only one Flutter view, without what is in it.
+SWITCH = (432, 287)
+MODES = {"TUN": (338, 427), "Proxy": (413, 427), "Zapret": (490, 427)}
+RAIL = {"home": 126, "speed": 173, "extensions": 221, "traffic": 270, "notices": 318, "rules": 366, "log": 414, "settings": 462}
+OWN_SERVER, PASTE_LINK, SAVE = (320, 489), (230, 176), (400, 498)
+ENGINES = "Get-Process sing-box, xray, mihomo -ErrorAction SilentlyContinue"
 WEB = "try { (New-Object Net.WebClient).DownloadString('http://%s/').Length } catch { 'no answer: ' + $_.Exception.InnerException.Message }"
 
 failures = []
@@ -106,17 +76,9 @@ def main(image, setup, xray):
     return bool(failures)
 
 
-def press(machine, name, wait=3):
-    place = machine.run(PRESS.replace("NAME", name)).split()
-    if len(place) != 2 or not all(part.lstrip("-").isdigit() for part in place):
-        check(f"press {name}", False, " ".join(place)[:200])
-        return
-    machine.click(*map(int, place))
+def click(machine, place, wait=2.0):
+    machine.click(place[0] * 1024 / 800, place[1] * 768 / 600)
     time.sleep(wait)
-
-
-def names(machine):
-    print("on screen:", " | ".join(machine.run(NAMES).split("\r\n"))[:900], flush=True)
 
 
 def passed_the_server(host_part=""):
@@ -129,7 +91,7 @@ def steps(machine):
     if "service" in failures:
         # Nothing to use; the log of the installer says why.
         return
-    for step in (link, engines, connect, survive, idle, restart, remove):
+    for step in (engines, server, proxy, tun, each_engine, survive, zapret, idle, restart, remove):
         print(f"== {step.__name__}", flush=True)
         try:
             step(machine)
@@ -140,7 +102,6 @@ def steps(machine):
 def install(machine):
     print(machine.run("(Get-WmiObject Win32_OperatingSystem | Select-Object Caption, CSDVersion, OSArchitecture |"
                       " Format-List | Out-String).Trim(); (Get-WmiObject Win32_VideoController).Name"))
-    print("screen:", machine.run(SCREEN))
     machine.fetch("setup.exe", r"C:\agent\setup.exe")
     machine.run(r"Start-Process C:\agent\setup.exe -ArgumentList '/LANG=en'")
     time.sleep(12)
@@ -157,21 +118,32 @@ def install(machine):
     machine.run(rf"& '{APP}\sora.exe'")
     time.sleep(8)
     machine.shot("02-first-start")
-    names(machine)
+    print("updates:", machine.run("Get-HotFix | ForEach-Object { $_.HotFixID }").split())
+    reboot(machine, "updates")
+    check("service after the updates", machine.run("(Get-Service SoraCore).Status") == "Running")
 
 
-def link(machine):
-    print(machine.run("dxdiag /t C:\\agent\\dx.txt; Start-Sleep 15; Select-String 'DDI Version|Feature Levels|Driver Model|Card name'"
-                      " C:\\agent\\dx.txt | ForEach-Object { $_.Line.Trim() }"))
-    print(machine.run("Get-Process sora | ForEach-Object { $_.Modules } | Where-Object { $_.ModuleName -match 'd3d|dxgi|warp|dcomp' } |"
-                      " ForEach-Object { $_.FileName + ' ' + $_.FileVersion }"))
-    machine.run(rf"& '{APP}\sora.exe' '{LINK}'")
+def reboot(machine, name):
+    machine.run("shutdown /r /t 3 /f")
+    time.sleep(25)
+    machine.wait(20, name)
+    time.sleep(40)
+
+
+def server(machine):
+    """Adds the server of this run the way a person does: by pasting its link."""
+    machine.run(rf"& '{APP}\sora.exe'")
     time.sleep(6)
-    machine.shot("03-link")
-    names(machine)
-    press(machine, "Add", 5)
-    machine.shot("04-added")
-    names(machine)
+    (machine.share / "link.txt").write_text(LINK)
+    machine.fetch("link.txt", r"C:\agent\link.txt")
+    machine.run(r"cmd /c 'clip < C:\agent\link.txt'")
+    click(machine, OWN_SERVER, 3)
+    machine.shot("03-own-server")
+    click(machine, PASTE_LINK)
+    machine.shot("04-pasted")
+    click(machine, SAVE, 5)
+    click(machine, (40, RAIL["home"]))
+    machine.shot("05-added")
 
 
 def engines(machine):
@@ -182,19 +154,75 @@ def engines(machine):
         check(f"{engine} starts", bool(out) and "is not recognized" not in " ".join(out.split()) and not crashed, out.splitlines()[0][:90] if out else "")
 
 
-def connect(machine):
-    print("before:", machine.run(WEB % "example.com"))
-    press(machine, "Not connected", 15)
-    machine.shot("05-connected")
-    names(machine)
-    print(machine.run("Get-WmiObject Win32_NetworkAdapter | Where-Object { $_.NetEnabled } | ForEach-Object { $_.Name };"
-                      " (route print -4 | Select-String ' 0.0.0.0 | 128.0.0.0 ' | Out-String).Trim()"))
+def traffic(machine, name):
+    """Opens two sites and looks for them in the log of the server."""
     before = passed_the_server()
-    for host in ("example.com", "www.wikipedia.org"):
-        print(host, machine.run(WEB % host))
-    check("traffic goes through the server", passed_the_server() > before)
+    answers = [machine.run(WEB % host) for host in ("example.com", "example.org")]
+    passed = passed_the_server() - before
+    running = machine.run(ENGINES + " | ForEach-Object { $_.Name }").split()
+    check(f"traffic: {name}", passed > 0 and all(a.isdigit() for a in answers), f"{answers} {passed} {running}")
+
+
+def proxy(machine):
+    click(machine, MODES["Proxy"])
+    click(machine, SWITCH, 12)
+    machine.shot("06-proxy")
+    before = passed_the_server()
+    print(machine.run("$c = New-Object Net.WebClient; $c.Proxy = [Net.WebRequest]::GetSystemWebProxy();"
+                      " try { $c.DownloadString('http://example.com/').Length } catch { $_.Exception.InnerException.Message }"))
+    check("traffic: Proxy", passed_the_server() > before)
+    click(machine, SWITCH, 5)
+    left = machine.run("(Get-ItemProperty 'HKCU:\\Software\\Microsoft\\Windows\\CurrentVersion\\Internet Settings').ProxyEnable")
+    check("system proxy is put back", left in ("", "0"), left)
+
+
+def tun(machine):
+    click(machine, MODES["TUN"])
+    click(machine, SWITCH, 20)
+    machine.shot("07-tun")
+    print(machine.run("(route print -4 | Select-String ' 0.0.0.0 | 128.0.0.0 ' | Out-String).Trim()"))
+    traffic(machine, "TUN")
     print(machine.run("Get-Process sora, sora-core, sing-box, xray, mihomo -ErrorAction SilentlyContinue |"
                       " ForEach-Object { $_.Name + ' ' + [int]($_.PrivateMemorySize64 / 1MB) + ' MB' }"))
+    click(machine, SWITCH, 6)
+    web = machine.run(WEB % "example.com")
+    check("network after disconnecting", web.isdigit(), web)
+
+
+def pin(machine, engine):
+    """The service with one engine, or with the choice left to Sora."""
+    flag = f" -engine {engine}" if engine else ""
+    machine.run(r"Stop-Service SoraCore; $k = 'HKLM:\SYSTEM\CurrentControlSet\Services\SoraCore';"
+                r" $p = (Get-ItemProperty $k).ImagePath -replace ' -engine \S+', '';"
+                f" Set-ItemProperty $k ImagePath ($p + '{flag}'); Start-Service SoraCore")
+    time.sleep(8)
+
+
+def each_engine(machine):
+    for engine in ("sing-box", "xray", "mihomo"):
+        pin(machine, engine)
+        click(machine, SWITCH, 20)
+        machine.shot(f"08-{engine}")
+        running = machine.run(ENGINES + " | ForEach-Object { $_.Name }").split()
+        check(f"{engine} carries TUN", engine in running, str(running))
+        traffic(machine, engine)
+        click(machine, SWITCH, 6)
+    pin(machine, "")
+    click(machine, SWITCH, 20)
+
+
+def zapret(machine):
+    click(machine, SWITCH, 6)
+    click(machine, MODES["Zapret"])
+    click(machine, SWITCH, 15)
+    machine.shot("11-zapret")
+    running = machine.run("Get-Process winws -ErrorAction SilentlyContinue | ForEach-Object { $_.Name }; (Get-WmiObject"
+                          " Win32_SystemDriver | Where-Object { $_.Name -match 'divert' }).State").split()
+    check("Zapret runs with its driver", running[:2] == ["winws", "Running"], str(running))
+    web = machine.run(WEB % "example.com")
+    check("network under Zapret", web.isdigit(), web)
+    click(machine, SWITCH, 6)
+    click(machine, MODES["TUN"])
 
 
 def survive(machine):
@@ -205,36 +233,32 @@ def survive(machine):
     before = passed_the_server()
     print("after:", machine.run(WEB % "example.net"))
     check("traffic returns after the engine dies", passed_the_server() > before)
-    machine.shot("06-after-kill")
+    machine.shot("09-after-kill")
     print("core killed:", machine.run("Get-Process sora-core | ForEach-Object { $_.Kill() }; " + WEB % "example.org"))
     time.sleep(20)
-    machine.shot("07-after-core-kill")
-    names(machine)
+    machine.shot("10-after-core-kill")
     check("service returns", machine.run("(Get-Service SoraCore).Status") == "Running")
 
 
 def idle(machine):
     count = "(Get-Process sora, sora-core | Measure-Object CPU -Sum).Sum"
     print("processor seconds in 20:", machine.run(f"$a = {count}; Start-Sleep 20; {count} - $a"))
-    for name in ("Modes", "Speed", "Extensions", "Settings"):
-        press(machine, name, 3)
-        machine.shot(f"08-{name.lower()}")
-    press(machine, "Home", 2)
+    for name, y in RAIL.items():
+        click(machine, (40, y), 3)
+        machine.shot(f"12-{name}")
+    click(machine, (40, RAIL["home"]))
 
 
 def restart(machine):
-    machine.run("Remove-Item C:\\agent\\setup.log; shutdown /r /t 3 /f")
-    time.sleep(20)
-    machine.wait(8, "restart")
-    time.sleep(40)
+    reboot(machine, "restart")
     running = machine.run("@(Get-Process sora -ErrorAction SilentlyContinue).Count")
     check("starts with Windows", running == "1", running)
     check("service after a restart", machine.run("(Get-Service SoraCore).Status") == "Running")
     print("after a restart:", machine.run(WEB % "example.com"))
-    machine.shot("09-restarted")
+    machine.shot("13-restarted")
     machine.run(rf"& '{APP}\sora.exe'")
     time.sleep(5)
-    machine.shot("10-opened-from-tray")
+    machine.shot("14-opened-from-tray")
 
 
 def remove(machine):
