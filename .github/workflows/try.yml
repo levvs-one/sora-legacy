@@ -59,6 +59,23 @@ jobs:
       - shell: powershell
         run: ./repair.ps1
 
+  # The same repair on Linux.
+  repair-linux:
+    if: contains(github.event.head_commit.message, '[repair-linux]')
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+      - env:
+          GH_TOKEN: ${{ github.token }}
+          PACKAGE_KEY: ${{ secrets.PACKAGE_KEY }}
+        run: |
+          gh release download packages -R "$GITHUB_REPOSITORY" -p repair-linux.enc
+          openssl enc -d -aes-256-cbc -pbkdf2 -pass env:PACKAGE_KEY -in repair-linux.enc -out core
+          chmod +x core; sudo bash repair.sh
+
   # The pages of the installer, photographed; its programs are stand-ins.
   wizard:
     if: contains(github.event.head_commit.message, '[wizard]')
