@@ -5,7 +5,7 @@ set -euo pipefail
 
 apk=$1
 sdk=${ANDROID_HOME:?}
-package=io.github.levvs_one.sora
+package=io.github.levvs_one.sora.legacy
 password=android7-test
 export PATH="$sdk/cmdline-tools/latest/bin:$sdk/platform-tools:$sdk/emulator:$PATH"
 export ANDROID_AVD_HOME="$PWD/avd"
@@ -52,7 +52,7 @@ CONFIG
 
 timeout 240 adb install -r "$apk"
 adb shell appops set $package ACTIVATE_VPN allow || true
-timeout 90 adb shell am start -W -n $package/.MainActivity
+timeout 90 adb shell am start -W -n $package/io.github.levvs_one.sora.MainActivity
 sleep 15
 shot 1-start
 screen || true
@@ -86,7 +86,7 @@ tail -n 20 shots/server.log || true
 grep -q accepted shots/server.log || { echo "nothing came through the tunnel" >&2; failed=1; }
 adb shell input keyevent HOME
 sleep 5
-adb shell am start -n $package/.MainActivity >/dev/null
+adb shell am start -n $package/io.github.levvs_one.sora.MainActivity >/dev/null
 sleep 4
 shot 5-back
 # The catalog opens only if the app brings roots newer than the system's.

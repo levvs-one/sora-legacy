@@ -1,6 +1,6 @@
 """Installs the Windows 7 package on the bare machine of vm.py and uses it.
 
-    try.py <win7.qcow2> <Sora-Setup-*-win7-x64.exe> <xray>
+    try.py <win7.qcow2> <Sora-Legacy-Setup-*-x64.exe> <xray>
 
 Screenshots and the guest's logs go to shots/. Every step runs even when an
 earlier one failed, so one run shows everything there is to fix.

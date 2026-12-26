@@ -26,15 +26,19 @@ jobs:
       PACKAGE_KEY: ${{ secrets.PACKAGE_KEY }}
     steps:
       - run: |
-          gh release download packages -R "$GITHUB_REPOSITORY" -p "files.enc.*"
-          mkdir files
-          cat files.enc.* | openssl enc -d -aes-256-cbc -pbkdf2 -pass env:PACKAGE_KEY | tar -xz -C files
-          cd files
-          MSYS_NO_PATHCONV=1 "/c/Program Files (x86)/Inno Setup 6/ISCC.exe" /Qp "/DAppVersion=$(cat version)" /DWindows7 'packaging\windows\sora.iss'
-          cd ..
-          openssl enc -aes-256-cbc -pbkdf2 -pass env:PACKAGE_KEY -in files/dist/Sora-Setup-*.exe -out windows7.enc
-          ls -l files/dist/*.exe
-          gh release upload packages windows7.enc --clobber -R "$GITHUB_REPOSITORY"
+          pack() { # <encrypted files> <name> [option]
+            rm -rf files; mkdir files
+            gh release download packages -R "$GITHUB_REPOSITORY" -p "$1.*" --clobber
+            cat "$1".* | openssl enc -d -aes-256-cbc -pbkdf2 -pass env:PACKAGE_KEY | tar -xz -C files
+            (cd files && MSYS_NO_PATHCONV=1 "/c/Program Files (x86)/Inno Setup 6/ISCC.exe" /Qp "/DAppVersion=$(cat version)" $3 'packaging\windows\sora.iss')
+            openssl enc -aes-256-cbc -pbkdf2 -pass env:PACKAGE_KEY -in files/dist/Sora-*Setup-*.exe -out "$2.enc"
+            sha256sum files/dist/*.exe
+            gh release upload packages "$2.enc" --clobber -R "$GITHUB_REPOSITORY"
+          }
+          "/c/Program Files (x86)/Inno Setup 6/ISCC.exe" 2>&1 | head -1 || true
+          pack files.enc windows7 /DWindows7
+          ${{ contains(github.event.head_commit.message, '[regular]') }} && pack regular.enc windows
+          true
 
   windows7:
     needs: installer
