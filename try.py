@@ -122,7 +122,11 @@ def passed_the_server(host_part=""):
 
 
 def steps(machine):
-    for step in (install, link, engines, connect, survive, idle, restart, remove):
+    install(machine)
+    if failures:
+        # Nothing to use; the log of the installer says why.
+        return
+    for step in (link, engines, connect, survive, idle, restart, remove):
         print(f"== {step.__name__}", flush=True)
         try:
             step(machine)
@@ -166,7 +170,7 @@ def engines(machine):
         flag = {"sing-box": "version", "xray": "version", "mihomo": "-v"}.get(engine, "--help")
         out = machine.run(rf"& '{APP}\core\engines\{engine}.exe' {flag} 2>&1 | Out-String; 'code ' + $LASTEXITCODE")
         crashed = re.search(r"code -\d{6,}", out)
-        check(f"{engine} starts", bool(out) and not crashed, out.splitlines()[0][:90] if out else "")
+        check(f"{engine} starts", bool(out) and "is not recognized" not in " ".join(out.split()) and not crashed, out.splitlines()[0][:90] if out else "")
 
 
 def connect(machine):
