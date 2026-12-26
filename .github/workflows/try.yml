@@ -71,6 +71,44 @@ jobs:
           path: shots
           retention-days: 5
 
+  # The same machine, driven by hand through console.py.
+  console:
+    needs: installer
+    if: always() && contains(github.event.head_commit.message, '[console]') && needs.installer.result != 'failure'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 355
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+      - uses: actions/cache/restore@v5
+        with:
+          path: win7.qcow2
+          key: win7-sp1-${{ hashFiles('autounattend.xml', 'first.cmd', 'agent.ps1') }}
+          fail-on-cache-miss: true
+      - name: Keep Windows 7 running
+        env:
+          GH_TOKEN: ${{ github.token }}
+          PACKAGE_KEY: ${{ secrets.PACKAGE_KEY }}
+        run: |
+          echo 'KERNEL=="kvm", GROUP="kvm", MODE="0666", OPTIONS+="static_node=kvm"' | sudo tee /etc/udev/rules.d/99-kvm.rules
+          sudo udevadm control --reload-rules && sudo udevadm trigger --name-match=kvm
+          sudo apt-get update -qq && sudo apt-get install -y -qq qemu-system-x86 qemu-utils > /dev/null
+          gh release download packages -R "$GITHUB_REPOSITORY" -p windows7.enc
+          openssl enc -d -aes-256-cbc -pbkdf2 -pass env:PACKAGE_KEY -in windows7.enc -out setup.exe
+          curl --fail --location --silent --show-error --retry 3 -o xray.zip https://github.com/XTLS/Xray-core/releases/download/v26.11.9/Xray-linux-64.zip
+          echo "b651f7e1d9966ee2c1b1ee1bf8b52c72771824d3065dce96bbc8bcc19ed95f82  xray.zip" | sha256sum --check
+          unzip -q xray.zip xray
+          rm windows7.enc; cp try.py try_.py; python3 console.py win7.qcow2 setup.exe ./xray
+      - uses: actions/upload-artifact@v7
+        if: always()
+        with:
+          name: shots
+          path: shots
+          retention-days: 5
+
   android7:
     if: contains(github.event.head_commit.message, '[android7]')
     runs-on: ubuntu-24.04
