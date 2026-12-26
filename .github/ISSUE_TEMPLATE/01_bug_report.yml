@@ -11,7 +11,7 @@ body:
     id: version
     attributes:
       label: Версия Sora Legacy
-      placeholder: 0.2.4
+      placeholder: 1.7.2
     validations:
       required: true
   - type: dropdown
@@ -20,13 +20,10 @@ body:
       label: Система
       options:
         - Windows 7 SP1
+        - Windows 8
         - Windows 8.1
-        - Windows 10
-        - Windows 11
-        - Linux (служба ядра, без GUI)
-        - Android (проверка — на устройстве)
-        - macOS (проверка — на Mac)
-        - iOS (проверка — на устройстве)
+        - Android, 64 бита
+        - Android, 32 бита
         - Другая система
     validations:
       required: true

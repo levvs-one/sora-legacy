@@ -5,7 +5,7 @@
   <img src="docs/images/legacy-light.svg" width="112" alt="Sora Legacy">
 </picture>
 
-# Sora
+# Sora Legacy
 
 Sora for old systems: Windows 7, 8 and 8.1, Android 7.<br>The same look, engines and protection as regular Sora.
 
@@ -17,7 +17,17 @@ Sora for old systems: Windows 7, 8 and 8.1, Android 7.<br>The same look, engines
 
 </div>
 
-## What is ready
+## Install
+
+**64-bit Windows 7 SP1, 8 and 8.1.** Download the `Sora-Legacy-Setup` file from the [releases page](https://github.com/levvs-one/sora-legacy/releases/latest) and run it.
+
+**Android 7 and newer.** Download the `android-arm64.apk` file there, or `android-arm.apk` for a 32-bit phone, and open it on the phone.
+
+The Windows installer has no certificate, so the system says the publisher is unknown. The [docs](https://sora.it.com/en/docs/) have the details and answers to common problems.
+
+Sora Legacy and regular Sora are different apps. Each has its own releases and updates, and on a phone they install side by side.
+
+## What is checked
 
 | System | State |
 | --- | --- |
@@ -27,15 +37,9 @@ Sora for old systems: Windows 7, 8 and 8.1, Android 7.<br>The same look, engines
 | Phones with 32-bit ARM | Support is added, not yet checked on a device |
 | 32-bit Windows 7 and Android 5–6 | Not yet |
 
-There is no new version to download yet. It will appear in [Sora releases](https://github.com/levvs-one/sora/releases).
-
-## What changed
-
-Sora Legacy used to be a separate client with its own interface. Now it is regular Sora built to run on old systems: the interface engine and the cores are rebuilt for Windows 7. New features and fixes reach both at once.
-
 ## The previous client, 0.2.4
 
-It stays in the [releases](https://github.com/levvs-one/sora-legacy/releases/tag/v0.2.4) but is no longer developed. It has no ready Windows installer, and its Android files were never checked on devices. Details are in the [description of 0.2.4](docs/0.2.4.en.md).
+This name used to belong to another client. It stays in the [releases](https://github.com/levvs-one/sora-legacy/releases/tag/v0.2.4) but is no longer developed and does not update itself to the new Sora Legacy. Details are in the [description of 0.2.4](docs/0.2.4.en.md).
 
 ## Help
 
