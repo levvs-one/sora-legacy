@@ -89,6 +89,11 @@ sleep 5
 adb shell am start -n $package/.MainActivity >/dev/null
 sleep 4
 shot 5-back
+# The catalog opens only if the app brings roots newer than the system's.
+press Extensions || true
+sleep 15
+shot 6-extensions
+screen || true
 
 adb shell pidof $package
 adb shell dumpsys meminfo $package | grep TOTAL | head -2
