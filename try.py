@@ -78,7 +78,7 @@ def main(image, setup, xray):
 
 def open_app(machine, wait):
     """Started by WMI: a child of PowerShell would hold its output open."""
-    machine.run(rf"([wmiclass]'Win32_Process').Create('\"{APP}\sora.exe\"').ReturnValue")
+    machine.run(rf'''([wmiclass]'Win32_Process').Create('"{APP}\sora.exe"').ReturnValue''')
     time.sleep(wait)
 
 
