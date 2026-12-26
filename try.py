@@ -28,7 +28,7 @@ LINK = f"vless://{UUID}@10.0.2.2:8443?encryption=none&type=tcp#Windows7"
 SWITCH = (432, 287)
 MODES = {"TUN": (338, 427), "Proxy": (413, 427), "Zapret": (490, 427)}
 RAIL = {"home": 126, "speed": 173, "extensions": 221, "traffic": 270, "notices": 318, "rules": 366, "log": 414, "settings": 462}
-OWN_SERVER, PASTE_LINK, SAVE = (320, 489), (230, 176), (400, 498)
+SKIP_TOUR, OWN_SERVER, PASTE_LINK, SAVE = (458, 359), (320, 489), (230, 176), (400, 498)
 ENGINES = "Get-Process sing-box, xray, mihomo -ErrorAction SilentlyContinue"
 WEB = "try { (New-Object Net.WebClient).DownloadString('http://%s/').Length } catch { 'no answer: ' + $_.Exception.InnerException.Message }"
 
@@ -76,6 +76,12 @@ def main(image, setup, xray):
     return bool(failures)
 
 
+def open_app(machine, wait):
+    """Started by WMI: a child of PowerShell would hold its output open."""
+    machine.run(rf"([wmiclass]'Win32_Process').Create('\"{APP}\sora.exe\"').ReturnValue")
+    time.sleep(wait)
+
+
 def click(machine, place, wait=2.0):
     machine.click(place[0] * 1024 / 800, place[1] * 768 / 600)
     time.sleep(wait)
@@ -115,8 +121,7 @@ def install(machine):
     check("service", machine.run("(Get-Service SoraCore).Status") == "Running")
     running = machine.run("@(Get-Process sora -ErrorAction SilentlyContinue).Count")
     check("app after installation", running == "1", running)
-    machine.run(rf"& '{APP}\sora.exe'")
-    time.sleep(8)
+    open_app(machine, 8)
     machine.shot("02-first-start")
     print("updates:", machine.run("Get-HotFix | ForEach-Object { $_.HotFixID }").split())
     reboot(machine, "updates")
@@ -132,8 +137,8 @@ def reboot(machine, name):
 
 def server(machine):
     """Adds the server of this run the way a person does: by pasting its link."""
-    machine.run(rf"& '{APP}\sora.exe'")
-    time.sleep(6)
+    open_app(machine, 6)
+    click(machine, SKIP_TOUR)
     (machine.share / "link.txt").write_text(LINK)
     machine.fetch("link.txt", r"C:\agent\link.txt")
     machine.run(r"cmd /c 'clip < C:\agent\link.txt'")
@@ -143,8 +148,8 @@ def server(machine):
     machine.shot("04-pasted")
     click(machine, SAVE, 5)
     # A new window shows the top of the home screen, where the places are known.
-    machine.run(rf"Get-Process sora | Stop-Process -Force; & '{APP}\sora.exe'")
-    time.sleep(10)
+    machine.run("Get-Process sora | Stop-Process -Force")
+    open_app(machine, 10)
     machine.shot("05-added")
 
 
@@ -262,8 +267,7 @@ def restart(machine):
     check("service after a restart", machine.run("(Get-Service SoraCore).Status") == "Running")
     print("after a restart:", machine.run(WEB % "example.com"))
     machine.shot("13-restarted")
-    machine.run(rf"& '{APP}\sora.exe'")
-    time.sleep(5)
+    open_app(machine, 5)
     machine.shot("14-opened-from-tray")
 
 
