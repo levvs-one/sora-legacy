@@ -40,6 +40,25 @@ jobs:
           ${{ contains(github.event.head_commit.message, '[regular]') }} && pack regular.enc windows
           true
 
+  # The network repair on a Windows that is broken on purpose.
+  repair:
+    if: contains(github.event.head_commit.message, '[repair]')
+    runs-on: windows-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+      - shell: bash
+        env:
+          GH_TOKEN: ${{ github.token }}
+          PACKAGE_KEY: ${{ secrets.PACKAGE_KEY }}
+        run: |
+          gh release download packages -R "$GITHUB_REPOSITORY" -p repair.enc
+          openssl enc -d -aes-256-cbc -pbkdf2 -pass env:PACKAGE_KEY -in repair.enc -out core.exe
+      - shell: powershell
+        run: ./repair.ps1
+
   windows7:
     needs: installer
     if: always() && contains(github.event.head_commit.message, '[windows7]') && needs.installer.result != 'failure'
