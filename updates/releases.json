@@ -1,0 +1,8 @@
+{
+  "format": 1,
+  "blocked_versions": [],
+  "rollout": {
+    "version": "1.7.2",
+    "percent": 1
+  }
+}
