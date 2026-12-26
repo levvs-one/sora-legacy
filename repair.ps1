@@ -43,7 +43,10 @@ Try-Fault 'hosts-dead' { Add-Content $hosts "`r`n0.0.0.0 ads.invalid`r`n192.0.2.
 Try-Fault 'clock-wrong' { Set-Date (Get-Date).AddMinutes(-47) } { (Get-Date).ToString('HH:mm') } { w32tm /resync /force }
 Try-Fault 'service-disabled' { Set-ItemProperty HKLM:\SYSTEM\CurrentControlSet\Services\BFE Start 4 } { (Get-ItemProperty HKLM:\SYSTEM\CurrentControlSet\Services\BFE).Start } { Set-ItemProperty HKLM:\SYSTEM\CurrentControlSet\Services\BFE Start 2 }
 $parts = $route.NextHop.Split('.'); $silent = "$($parts[0]).$($parts[1]).$($parts[2]).$(([int]$parts[3] + 200) % 250 + 1)"
-Try-Fault 'route-leftover' { route -p add 0.0.0.0 mask 0.0.0.0 $silent metric 1 } { (Get-NetRoute -DestinationPrefix 0.0.0.0/0 | ForEach-Object NextHop | Sort-Object -Unique) -join ',' } { route delete 0.0.0.0 mask 0.0.0.0 $silent }
+# What a VPN client leaves behind: two halves of the internet, both narrower than the default route.
+Try-Fault 'route-leftover' { route -p add 0.0.0.0 mask 128.0.0.0 $silent; route -p add 128.0.0.0 mask 128.0.0.0 $silent } `
+  { (Get-Item HKLM:\SYSTEM\CurrentControlSet\Services\Tcpip\Parameters\PersistentRoutes).Property -join ' ' } `
+  { route delete 0.0.0.0 mask 128.0.0.0 $silent; route delete 128.0.0.0 mask 128.0.0.0 $silent }
 Try-Fault 'no-address' { ipconfig /release } { (Get-NetIPAddress -InterfaceIndex $card -AddressFamily IPv4 -ErrorAction SilentlyContinue).IPAddress } { ipconfig /renew }
 Try-Fault 'adapter-disabled' { Get-NetAdapter -Physical | Disable-NetAdapter -Confirm:$false } { (Get-NetAdapter -Physical | ForEach-Object { "$($_.Name) $($_.Status)" }) -join ',' } { Get-NetAdapter -Physical | Enable-NetAdapter }
 "untouched: $((Core check) -join ' ')"
