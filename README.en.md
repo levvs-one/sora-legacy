@@ -9,7 +9,7 @@
 
 Sora for old systems: Windows 7, 8 and 8.1, Android 7.<br>The same look, engines and protection as regular Sora.
 
-[Sora for current systems](https://github.com/levvs-one/sora/blob/main/README.en.md) &nbsp;&nbsp; [Docs](https://sora.it.com/en/docs/) &nbsp;&nbsp; [Русский](README.md)
+[Sora for current systems](https://github.com/levvs-one/sora/blob/main/README.en.md) &nbsp;&nbsp; [Docs](https://legacy.sora.it.com/en/docs/) &nbsp;&nbsp; [Русский](README.md)
 
 <img src="docs/images/windows-7.png" width="640" alt="Sora on Windows 7 during a download through the VPN">
 
@@ -23,7 +23,7 @@ Sora for old systems: Windows 7, 8 and 8.1, Android 7.<br>The same look, engines
 
 **Android 7 and newer.** Download the `android-arm64.apk` file there, or `android-arm.apk` for a 32-bit phone, and open it on the phone.
 
-The Windows installer has no certificate, so the system says the publisher is unknown. The [docs](https://sora.it.com/en/docs/) have the details and answers to common problems.
+The Windows installer has no certificate, so the system says the publisher is unknown. The [docs](https://legacy.sora.it.com/en/docs/) have the details and answers to common problems.
 
 Sora Legacy and regular Sora are different apps. Each has its own releases and updates, and on a phone they install side by side.
 
