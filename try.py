@@ -201,12 +201,13 @@ def tun(machine):
 
 
 def pin(machine, engine):
-    """The service with one engine, or with the choice left to Sora."""
-    flag = f" -engine {engine}" if engine else ""
-    machine.run(r"Stop-Service SoraCore; $k = 'HKLM:\SYSTEM\CurrentControlSet\Services\SoraCore';"
-                r" $p = (Get-ItemProperty $k).ImagePath -replace ' -engine \S+', '';"
-                f" Set-ItemProperty $k ImagePath ($p + '{flag}'); Start-Service SoraCore")
-    time.sleep(8)
+    """The engine as the settings keep it; sing-box also needs its control port allowed."""
+    keys = rf'"engine":"{engine}","controlPort":{str(engine == "sing-box").lower()},' if engine else ""
+    machine.run(r"Get-Process sora | ForEach-Object { $_.Kill() }; Start-Sleep 2;"
+                r" $file = $env:APPDATA + '\Sora\Sora\shared_preferences.json'; $text = [IO.File]::ReadAllText($file);"
+                r""" $text = $text -replace '"(engine|controlPort)":("[^"]*"|true|false),?', '' -replace ',}$', '}';"""
+                rf""" [IO.File]::WriteAllText($file, '{{{keys}' + $text.Substring(1))""")
+    open_app(machine, 12)
 
 
 def each_engine(machine):
@@ -227,11 +228,11 @@ def zapret(machine):
     click(machine, MODES["Zapret"])
     click(machine, SWITCH, 15)
     machine.shot("11-zapret")
-    running = machine.run("Get-Process winws -ErrorAction SilentlyContinue | ForEach-Object { $_.Name }; (Get-WmiObject"
-                          " Win32_SystemDriver | Where-Object { $_.Name -match 'divert' }).State").split()
-    check("Zapret runs with its driver", running[:2] == ["winws", "Running"], str(running))
-    web = machine.run(WEB % "example.com")
-    check("network under Zapret", web.isdigit(), web)
+    running = machine.run("Get-Process byedpi -ErrorAction SilentlyContinue | ForEach-Object { $_.Name }").split()
+    check("Zapret runs", running == ["byedpi"], str(running))
+    before = passed_the_server()
+    answers = [machine.run(WEB % host) for host in ("example.com", "example.org", "example.net")]
+    check("network under Zapret", all(a.isdigit() for a in answers) and passed_the_server() == before, str(answers))
     click(machine, SWITCH, 6)
     click(machine, MODES["TUN"])
 
