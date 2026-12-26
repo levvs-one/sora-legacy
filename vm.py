@@ -85,7 +85,7 @@ class Machine:
     def shot(self, name):
         self.qmp("screendump", filename=str((self.shots / f"{name}.png").resolve()), format="png")
 
-    def wait(self, minutes, name):
+    def wait(self, minutes, name, by_hand=True):
         """Until the agent of a freshly started Windows asks for work."""
         self.seen.clear()
         started = changed = time.time()
@@ -102,6 +102,13 @@ class Machine:
                     self.shot(f"{name}-{frame:03}")
                 frame += 1
             minute = (time.time() - started) / 60
+            # A window waiting for an answer, such as the offer to restart after a
+            # new device, holds back everything Windows starts by itself.
+            if by_hand and minute >= 2:
+                print(f"{name}: {minute:.1f} min, silent", flush=True)
+                self.keys("esc")
+                if minute >= 3:
+                    self.start_agent()
             if minute > minutes or time.time() - changed > STILL_MINUTES * 60:
                 raise SystemExit(f"{name}: no answer in {minute:.0f} minutes")
         print(f"{name}: Windows answers after {(time.time() - started) / 60:.0f} minutes", flush=True)
@@ -166,7 +173,7 @@ def install(iso, service_pack, disk):
     machine = Machine("work.qcow2", share, "shots", memory=4096, cores=2, extra=(
         "-drive", f"file={iso},if=ide,index=1,media=cdrom", "-drive", "file=config.iso,if=ide,index=2,media=cdrom",
         "-boot", "order=cd"))
-    machine.wait(45, "setup")
+    machine.wait(45, "setup", by_hand=False)
     print(machine.run("(Get-WmiObject Win32_OperatingSystem).Version"), flush=True)
     machine.fetch("sp1.exe", "C:\\agent\\sp1.exe")
     machine.commands.put("Start-Process C:\\agent\\sp1.exe -ArgumentList '/quiet','/forcerestart' -Wait")
