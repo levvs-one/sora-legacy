@@ -161,6 +161,10 @@ def install(machine):
 
 
 def link(machine):
+    print(machine.run("dxdiag /t C:\\agent\\dx.txt; Start-Sleep 15; Select-String 'DDI Version|Feature Levels|Driver Model|Card name'"
+                      " C:\\agent\\dx.txt | ForEach-Object { $_.Line.Trim() }"))
+    print(machine.run("Get-Process sora | ForEach-Object { $_.Modules } | Where-Object { $_.ModuleName -match 'd3d|dxgi|warp|dcomp' } |"
+                      " ForEach-Object { $_.FileName + ' ' + $_.FileVersion }"))
     machine.run(rf"& '{APP}\sora.exe' '{LINK}'")
     time.sleep(6)
     machine.shot("03-link")
