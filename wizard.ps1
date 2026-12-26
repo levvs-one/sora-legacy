@@ -31,7 +31,7 @@ function Press($w, $text) {
   [void][Win]::PostMessage([IntPtr]$b.Current.NativeWindowHandle, 0xF5, 0, 0)
 }
 function Wait-Text($text) { for ($i = 0; $i -lt 120; $i++) { $w = Find-Setup; if ((Texts $w) -match $text) { return $w }; Start-Sleep -Milliseconds 250 }; throw "never saw $text, saw $(Texts $w)" }
-function Links { "desktop: $(Test-Path "$env:PUBLIC\Desktop\Sora.lnk"), start: $(Test-Path "$env:ProgramData\Microsoft\Windows\Start Menu\Programs\Sora.lnk"), running: $((Get-Process sora -ErrorAction SilentlyContinue | Measure-Object).Count)" }
+function Links { "desktop: $(Test-Path "$env:PUBLIC\Desktop\Sora.lnk"), start: $(Test-Path "$env:ProgramData\Microsoft\Windows\Start Menu\Programs\Sora.lnk"), running: $((Get-Process sora -ErrorAction SilentlyContinue | Measure-Object).Count), ran: $(Test-Path $env:PUBLIC\sora-ran.txt)" }
 
 foreach ($light in 1, 0) {
   Set-ItemProperty HKCU:\Software\Microsoft\Windows\CurrentVersion\Themes\Personalize AppsUseLightTheme $light
