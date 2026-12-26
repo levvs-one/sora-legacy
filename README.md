@@ -7,9 +7,9 @@
 
 # Sora Legacy
 
-Sora для старых систем: Windows 7, 8 и 8.1, Android 7.<br>Тот же вид, те же ядра и та же защита, что у обычной Sora.
+Sora для старых систем: Windows 7, 8 и 8.1, Android 7.<br>Тот же вид, те же ядра и та же защита, что у Sora.
 
-[Sora для новых систем](https://github.com/levvs-one/sora) &nbsp;&nbsp; [Документация](https://legacy.sora.it.com/docs/) &nbsp;&nbsp; [English](README.en.md)
+[Sora](https://github.com/levvs-one/sora) &nbsp;&nbsp; [Документация](https://legacy.sora.it.com/docs/) &nbsp;&nbsp; [English](README.en.md)
 
 <img src="docs/images/windows-7.png" width="640" alt="Sora на Windows 7 во время загрузки через VPN">
 
@@ -25,7 +25,7 @@ Sora для старых систем: Windows 7, 8 и 8.1, Android 7.<br>Тот
 
 Установщик Windows без сертификата, поэтому система напишет, что издатель неизвестен. Подробности и решение частых проблем есть в [документации](https://legacy.sora.it.com/docs/).
 
-Sora Legacy и обычная Sora это разные приложения. Выпуски и обновления у каждой свои, на телефоне они ставятся рядом.
+Sora Legacy и Sora это разные приложения. Выпуски и обновления у каждой свои, на телефоне они ставятся рядом.
 
 ## Что проверено
 
