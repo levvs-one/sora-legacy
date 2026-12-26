@@ -28,6 +28,7 @@ FIND = r"""
 Add-Type -AssemblyName UIAutomationClient, UIAutomationTypes, System.Windows.Forms
 $type = [Windows.Automation.AutomationElement]
 $app = Get-Process sora | Where-Object { $_.MainWindowHandle -ne 0 } | Select-Object -First 1
+if (-not $app) { 'Sora has no window'; exit }
 $window = $type::FromHandle($app.MainWindowHandle)
 $screen = [Windows.Forms.Screen]::PrimaryScreen.Bounds
 foreach ($try in 1..6) {
@@ -51,8 +52,10 @@ public static class Screen7 {
         public int x, y, orientation, output; public short c, d, e, f, g; [MarshalAs(UnmanagedType.ByValTStr, SizeConst = 32)] public string form;
         public short pixels; public int bits, width, height, flags, rate, h, i, j, k, l, m, n, o; }
     [DllImport("user32.dll", CharSet = CharSet.Ansi)] static extern int ChangeDisplaySettingsA(ref Mode mode, int flags);
+    [DllImport("user32.dll", CharSet = CharSet.Ansi)] static extern bool EnumDisplaySettingsA(string device, int index, ref Mode mode);
     public static int Set(int width, int height) { Mode mode = new Mode(); mode.size = (short)Marshal.SizeOf(typeof(Mode));
-        mode.width = width; mode.height = height; mode.fields = 0x180000; return ChangeDisplaySettingsA(ref mode, 1); }
+        EnumDisplaySettingsA(null, -1, ref mode);
+        mode.width = width; mode.height = height; mode.fields = 0x180000; return ChangeDisplaySettingsA(ref mode, 0); }
 }
 '@
 [Screen7]::Set(1024, 768)
@@ -123,7 +126,7 @@ def passed_the_server(host_part=""):
 
 def steps(machine):
     install(machine)
-    if failures:
+    if "service" in failures:
         # Nothing to use; the log of the installer says why.
         return
     for step in (link, engines, connect, survive, idle, restart, remove):
@@ -144,13 +147,15 @@ def install(machine):
     machine.shot("01-installer")
     machine.run("Get-Process setup* | Stop-Process -Force")
     code = machine.run(rf"$p = Start-Process C:\agent\setup.exe -ArgumentList '{SETUP_FLAGS} /TASKS={TASKS}"
-                       r" /LOG=C:\agent\setup.log' -PassThru; $p.WaitForExit(240000) | Out-Null; $p.ExitCode", 6)
+                       r" /LOG=C:\agent\setup.log' -PassThru; $p.Handle | Out-Null; $p.WaitForExit(240000) | Out-Null; $p.ExitCode", 6)
     check("silent installation", code == "0", code)
     (machine.shots / "setup.log").write_text(machine.run(r"Get-Content C:\agent\setup.log | Select-Object -Last 80 | Out-String"))
     time.sleep(15)
     check("service", machine.run("(Get-Service SoraCore).Status") == "Running")
     running = machine.run("@(Get-Process sora -ErrorAction SilentlyContinue).Count")
     check("app after installation", running == "1", running)
+    machine.run(rf"& '{APP}\sora.exe'")
+    time.sleep(8)
     machine.shot("02-first-start")
     names(machine)
 
@@ -230,7 +235,7 @@ def restart(machine):
 
 def remove(machine):
     code = machine.run(rf"$p = Start-Process '{APP}\unins000.exe' -ArgumentList '/VERYSILENT /SUPPRESSMSGBOXES /NORESTART'"
-                       " -PassThru; $p.WaitForExit(120000) | Out-Null; $p.ExitCode")
+                       " -PassThru; $p.Handle | Out-Null; $p.WaitForExit(120000) | Out-Null; $p.ExitCode")
     time.sleep(5)
     left = machine.run(rf"@(Get-Service SoraCore -ErrorAction SilentlyContinue).Count; Test-Path '{APP}\sora.exe'")
     check("removal", code == "0" and left.split() == ["0", "False"], f"{code} {left.split()}")
