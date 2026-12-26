@@ -42,7 +42,10 @@ $hosts = "$env:SystemRoot\System32\drivers\etc\hosts"; $was = [IO.File]::ReadAll
 Try-Fault 'hosts-dead' { Add-Content $hosts "`r`n0.0.0.0 ads.invalid`r`n192.0.2.80 example.com www.example.com" } { (Get-Content $hosts | Where-Object { $_ -match '192.0.2|ads' }) -join ' / ' } { [IO.File]::WriteAllBytes($hosts, $was) }
 Try-Fault 'clock-wrong' { Set-Date (Get-Date).AddMinutes(-47) } { (Get-Date).ToString('HH:mm') } { w32tm /resync /force }
 Try-Fault 'service-disabled' { Set-ItemProperty HKLM:\SYSTEM\CurrentControlSet\Services\BFE Start 4 } { (Get-ItemProperty HKLM:\SYSTEM\CurrentControlSet\Services\BFE).Start } { Set-ItemProperty HKLM:\SYSTEM\CurrentControlSet\Services\BFE Start 2 }
-$parts = $route.NextHop.Split('.'); $silent = "$($parts[0]).$($parts[1]).$($parts[2]).$(([int]$parts[3] + 200) % 250 + 1)"
+# The switch of a cloud answers for every address, so the silent gateway is behind an adapter of the machine itself.
+$inner = Get-NetIPAddress -AddressFamily IPv4 | Where-Object { $_.InterfaceIndex -ne $card -and $_.IPAddress -notmatch '^(127|169\.254)\.' } | Select-Object -First 1
+"inner adapter: $($inner.InterfaceAlias) $($inner.IPAddress)/$($inner.PrefixLength)"
+$parts = $inner.IPAddress.Split('.'); $silent = "$($parts[0]).$($parts[1]).$($parts[2]).$(([int]$parts[3] + 9) % 250 + 1)"
 # What a VPN client leaves behind: two halves of the internet, both narrower than the default route.
 Try-Fault 'route-leftover' { route -p add 0.0.0.0 mask 128.0.0.0 $silent; route -p add 128.0.0.0 mask 128.0.0.0 $silent } `
   { (Get-Item HKLM:\SYSTEM\CurrentControlSet\Services\Tcpip\Parameters\PersistentRoutes).Property -join ' ' } `
