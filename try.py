@@ -142,7 +142,9 @@ def server(machine):
     click(machine, PASTE_LINK)
     machine.shot("04-pasted")
     click(machine, SAVE, 5)
-    click(machine, (40, RAIL["home"]))
+    # A new window shows the top of the home screen, where the places are known.
+    machine.run(rf"Get-Process sora | Stop-Process -Force; & '{APP}\sora.exe'")
+    time.sleep(10)
     machine.shot("05-added")
 
 
@@ -163,6 +165,11 @@ def traffic(machine, name):
     check(f"traffic: {name}", passed > 0 and all(a.isdigit() for a in answers), f"{answers} {passed} {running}")
 
 
+def no_proxy(machine, after):
+    left = machine.run(r"(Get-ItemProperty 'HKCU:\Software\Microsoft\Windows\CurrentVersion\Internet Settings').ProxyEnable")
+    check(f"no system proxy after {after}", left in ("", "0"), left)
+
+
 def proxy(machine):
     click(machine, MODES["Proxy"])
     click(machine, SWITCH, 12)
@@ -172,8 +179,7 @@ def proxy(machine):
                       " try { $c.DownloadString('http://example.com/').Length } catch { $_.Exception.InnerException.Message }"))
     check("traffic: Proxy", passed_the_server() > before)
     click(machine, SWITCH, 5)
-    left = machine.run("(Get-ItemProperty 'HKCU:\\Software\\Microsoft\\Windows\\CurrentVersion\\Internet Settings').ProxyEnable")
-    check("system proxy is put back", left in ("", "0"), left)
+    no_proxy(machine, "disconnecting")
 
 
 def tun(machine):
@@ -262,11 +268,16 @@ def restart(machine):
 
 
 def remove(machine):
+    """Removes Sora while it is the proxy of the system."""
+    click(machine, MODES["Proxy"])
+    click(machine, SWITCH, 12)
+    machine.shot("15-before-removal")
     code = machine.run(rf"$p = Start-Process '{APP}\unins000.exe' -ArgumentList '/VERYSILENT /SUPPRESSMSGBOXES /NORESTART'"
                        " -PassThru; $p.Handle | Out-Null; $p.WaitForExit(120000) | Out-Null; $p.ExitCode")
     time.sleep(5)
     left = machine.run(rf"@(Get-Service SoraCore -ErrorAction SilentlyContinue).Count; Test-Path '{APP}\sora.exe'")
     check("removal", code == "0" and left.split() == ["0", "False"], f"{code} {left.split()}")
+    no_proxy(machine, "removal")
     web = machine.run(WEB % "example.com")
     check("network after removal", web.isdigit(), web)
 
